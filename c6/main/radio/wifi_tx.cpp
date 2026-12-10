@@ -491,9 +491,8 @@ bool wifi_tx::inject_retry(const uint8_t* frame, size_t len)
 void wifi_tx::set_drop(const tx_drop_config& cfg)
 {
     const uint32_t seed = esp_random();
-    const int64_t now = esp_timer_get_time();
     portENTER_CRITICAL(&drop_mux_);
-    dropper_.configure(cfg, seed, now);
+    dropper_.configure(cfg, seed, esp_timer_get_time());
     drop_on_.store(cfg.active(), std::memory_order_relaxed);
     portEXIT_CRITICAL(&drop_mux_);
     ESP_LOGW(TAG, "test_tx_drop burst %u..%u fixed %u/s max %u/s",

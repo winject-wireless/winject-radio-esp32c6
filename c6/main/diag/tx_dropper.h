@@ -13,7 +13,10 @@
 //  - max_rate: lets at most that many frames/s through (token bucket holding
 //    100 ms, at least burst_high frames). Excess is dropped at least a whole
 //    burst at a time; under heavy overload bursts run back to back, so a run
-//    can then exceed burst_high.
+//    can then exceed burst_high. The bucket starts at one frame, but after an
+//    idle period it refills to its depth, so up to that many frames pass at
+//    once (burst_high frames when that is more than 100 ms of max_rate).
+//  Neither catches up after the traffic pauses longer than 100 ms.
 //
 // A frame goes through fixed_rate first, then max_rate. No IDF dependencies;
 // not thread-safe.

@@ -1214,7 +1214,10 @@ void mplane_commands::cmd_test_tx_drop(char* args, mplane_reply& reply)
     {
         high = low;
     }
-    if (high < low)
+    // Burst sizes without a rate would silently switch the dropper off.
+    if (high < low || (fixed == 0 && max == 0 && !kv.empty()
+                       && (kv.find("burst_size_low") != nullptr ||
+                           kv.find("burst_size_high") != nullptr)))
     {
         reply.nok(mplane_status::invalid);
         return;

@@ -3,9 +3,10 @@
 namespace
 {
 constexpr uint64_t k_frame = 1000000;
-// What fixed_rate may catch up on, and max_rate may let through at once,
-// after a pause in the traffic.
+// What fixed_rate may catch up on after a pause in the traffic, and the
+// least max_rate may let through at once.
 constexpr uint64_t k_window_us = 100000;
+// Only keeps elapsed * rate from overflowing; the caps above bound the credit.
 constexpr int64_t k_elapsed_max_us = 1000000;
 
 uint64_t token_depth(const tx_drop_config& cfg)
@@ -25,7 +26,8 @@ void tx_dropper::configure(const tx_drop_config& cfg, uint32_t seed, int64_t now
     fixed_next_ = pick_burst();
     fixed_left_ = 0;
     fixed_gap_ = false;
-    tokens_ = token_depth(cfg_);
+    // Starts nearly empty so a fresh setting cannot let a whole bucket through.
+    tokens_ = k_frame;
     rate_left_ = 0;
 }
 
@@ -35,11 +37,12 @@ uint32_t tx_dropper::pick_burst()
     {
         return cfg_.burst_low;
     }
-    // xorshift32
+    // xorshift32, reduced with its high bits.
     rng_ ^= rng_ << 13;
     rng_ ^= rng_ >> 17;
     rng_ ^= rng_ << 5;
-    return cfg_.burst_low + rng_ % (cfg_.burst_high - cfg_.burst_low + 1);
+    const uint64_t range = cfg_.burst_high - cfg_.burst_low + 1;
+    return cfg_.burst_low + static_cast<uint32_t>((static_cast<uint64_t>(rng_) * range) >> 32);
 }
 
 bool tx_dropper::drop(int64_t now_us)

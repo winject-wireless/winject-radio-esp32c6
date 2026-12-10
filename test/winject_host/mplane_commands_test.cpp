@@ -853,6 +853,8 @@ TEST_F(MplaneCommandsTest, TxDropRejectsBadRequests)
     EXPECT_EQ(run("ttd burst_size_high=1001 max_rate=1"), "NOK EINVAL\n");
     EXPECT_EQ(run("ttd fixed_drop_rate=100001"), "NOK EINVAL\n");
     EXPECT_EQ(run("ttd rate=5"), "NOK EINVAL\n");
+    EXPECT_EQ(run("ttd burst_size_low=5 burst_size_high=10"), "NOK EINVAL\n");
+    EXPECT_EQ(run("ttd burst_size_low=5 max_rate=0"), "NOK EINVAL\n");
 }
 
 TEST_F(MplaneCommandsTest, TestSdioParses)

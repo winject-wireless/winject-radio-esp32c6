@@ -103,6 +103,30 @@ TEST(TxDropperTest, MaxRateHoldsUnderHeavyOverload)
     EXPECT_NEAR(static_cast<double>(r.passed), 1000.0, 20.0);
 }
 
+TEST(TxDropperTest, MaxRateWithHugeBurstStartsEmpty)
+{
+    tx_dropper d = make(1000, 1000, 0, 10);
+    const run_result r = feed(d, 5000, 2000);  // 500 frames/s for 10 s
+    EXPECT_NEAR(static_cast<double>(r.passed), 100.0, 25.0);
+}
+
+TEST(TxDropperTest, BurstSizesCoverTheWholeRange)
+{
+    tx_dropper d = make(1, 8, 300, 0);
+    const run_result r = feed(d, 100000, 1000);
+    uint32_t seen[9] = {};
+    for (const uint32_t n : r.runs)
+    {
+        ASSERT_GE(n, 1u);
+        ASSERT_LE(n, 8u);
+        ++seen[n];
+    }
+    for (uint32_t n = 1; n <= 8; ++n)
+    {
+        EXPECT_GT(seen[n], 50u) << "size " << n;
+    }
+}
+
 TEST(TxDropperTest, MaxRateLeavesSlowerTrafficAlone)
 {
     tx_dropper d = make(1, 10, 0, 1000);
