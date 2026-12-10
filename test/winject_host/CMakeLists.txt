@@ -26,6 +26,7 @@ set(WINJECT_PROJECT_VER "1.0.0")
 add_library(winject-host STATIC
     ${FW_DIR}/config_types.cpp
     ${FW_DIR}/diag/test_run.cpp
+    ${FW_DIR}/diag/tx_dropper.cpp
     ${FW_DIR}/settings_blob.cpp
     ${FW_DIR}/radio/fcs.cpp
     ${FW_DIR}/mplane/mplane_args.cpp
@@ -56,6 +57,7 @@ add_executable(winject-esp32c6-host-tests
     mplane_version_test.cpp
     settings_blob_test.cpp
     test_run_test.cpp
+    tx_dropper_test.cpp
     tx_power_map_test.cpp
 )
 target_include_directories(winject-esp32c6-host-tests PRIVATE ${FW_DIR}

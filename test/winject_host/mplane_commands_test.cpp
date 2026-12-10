@@ -324,6 +324,25 @@ private:
 class fake_test : public mplane_test_backend
 {
 public:
+    tx_drop_config drop_cfg;
+    tx_drop_stats drop_stats;
+    bool drop_cleared = false;
+
+    mplane_status set_tx_drop(const tx_drop_config& cfg) override
+    {
+        drop_cfg = cfg;
+        return mplane_status::ok;
+    }
+
+    mplane_status tx_drop_stat(bool clear, tx_drop_config* cfg,
+                               tx_drop_stats* stats) override
+    {
+        drop_cleared = clear;
+        *cfg = drop_cfg;
+        *stats = drop_stats;
+        return mplane_status::ok;
+    }
+
     mplane_status set_ether_rx_port(uint16_t port) override
     {
         ether_rx_port = port;
@@ -805,6 +824,35 @@ TEST_F(MplaneCommandsTest, RadioTxCalRejectsBadRequests)
     // The backend owns group names and curve rules.
     EXPECT_EQ(run("rtc group=bogus points=8:-28,84:15"), "NOK EINVAL\n");
     EXPECT_EQ(radio.set_tx_cal_calls, 1);
+}
+
+TEST_F(MplaneCommandsTest, TxDropSetStatAndStop)
+{
+    EXPECT_EQ(run("test_tx_drop burst_size_low=2 burst_size_high=8 fixed_drop_rate=50 max_rate=900"),
+              "OK\n");
+    EXPECT_EQ(test.drop_cfg.burst_low, 2u);
+    EXPECT_EQ(test.drop_cfg.burst_high, 8u);
+    EXPECT_EQ(test.drop_cfg.fixed_rate, 50u);
+    EXPECT_EQ(test.drop_cfg.max_rate, 900u);
+    test.drop_stats = {10, 2, 3, 4};
+    EXPECT_EQ(run("ttds clear=1"),
+              "test_tx_drop_stat burst_size_low=2 burst_size_high=8 fixed_drop_rate=50 "
+              "max_rate=900 passed=10 dropped_fixed=2 dropped_rate=3 bursts=4\n");
+    EXPECT_TRUE(test.drop_cleared);
+    EXPECT_EQ(run("ttd burst_size_low=5 max_rate=10"), "OK\n");
+    EXPECT_EQ(test.drop_cfg.burst_high, 5u);
+    EXPECT_EQ(test.drop_cfg.fixed_rate, 0u);
+    EXPECT_EQ(run("test_tx_drop"), "OK\n");
+    EXPECT_FALSE(test.drop_cfg.active());
+}
+
+TEST_F(MplaneCommandsTest, TxDropRejectsBadRequests)
+{
+    EXPECT_EQ(run("ttd burst_size_low=0 max_rate=1"), "NOK EINVAL\n");
+    EXPECT_EQ(run("ttd burst_size_low=5 burst_size_high=4 max_rate=1"), "NOK EINVAL\n");
+    EXPECT_EQ(run("ttd burst_size_high=1001 max_rate=1"), "NOK EINVAL\n");
+    EXPECT_EQ(run("ttd fixed_drop_rate=100001"), "NOK EINVAL\n");
+    EXPECT_EQ(run("ttd rate=5"), "NOK EINVAL\n");
 }
 
 TEST_F(MplaneCommandsTest, TestSdioParses)
