@@ -318,6 +318,12 @@ const mplane_commands::command mplane_commands::k_commands[] = {
      needs::test, &mplane_commands::cmd_test_wifi_tx},
     {"test_wifi_rx_stat", "twrs", "clear=<bool>", needs::test,
      &mplane_commands::cmd_test_wifi_rx_stat},
+    {"test_tx_drop", "ttd",
+     "burst_size_low=<1-1000> burst_size_high=<1-1000> fixed_drop_rate=<pkt/s> "
+     "max_rate=<pkt/s>  (no rate: off; not saved)",
+     needs::test, &mplane_commands::cmd_test_tx_drop},
+    {"test_tx_drop_stat", "ttds", "clear=<bool>", needs::test,
+     &mplane_commands::cmd_test_tx_drop_stat},
     {"test_sdio", "tsd",
      "dir=<p4c6|c6p4|both> mtu=<8-1504> count=<0-1000000> [pacing_us=<0-1000000>, count*pacing_us <= 1 h] "
      "[probe=<off|int|psram>] [base_ms=<0-10000>] [axi=<off|port[,port]>]  (count=0: stop; "
@@ -1175,6 +1181,88 @@ void mplane_commands::cmd_test_wifi_rx_stat(char* args, mplane_reply& reply)
         return;
     }
     print_stats("test_wifi_rx_stat", test_->wifi_rx_stats(clear), true, reply);
+}
+
+void mplane_commands::cmd_test_tx_drop(char* args, mplane_reply& reply)
+{
+    static const char* const k_keys[] = {"burst_size_low", "burst_size_high",
+                                         "fixed_drop_rate", "max_rate", nullptr};
+    mplane_args kv;
+    if (!parse_args(args, k_keys, &kv))
+    {
+        reply.nok(mplane_status::invalid);
+        return;
+    }
+    unsigned long low = 1;
+    unsigned long high = 0;
+    unsigned long fixed = 0;
+    unsigned long max = 0;
+    const mplane_args::status highs =
+        kv.get_uint("burst_size_high", 1, k_tx_drop_burst_max, &high);
+    if (kv.get_uint("burst_size_low", 1, k_tx_drop_burst_max, &low) ==
+            mplane_args::status::invalid ||
+        highs == mplane_args::status::invalid ||
+        kv.get_uint("fixed_drop_rate", 0, k_tx_drop_rate_max, &fixed) ==
+            mplane_args::status::invalid ||
+        kv.get_uint("max_rate", 0, k_tx_drop_rate_max, &max) ==
+            mplane_args::status::invalid)
+    {
+        reply.nok(mplane_status::invalid);
+        return;
+    }
+    if (highs == mplane_args::status::absent)
+    {
+        high = low;
+    }
+    // Burst sizes without a rate would silently switch the dropper off.
+    if (high < low || (fixed == 0 && max == 0 && !kv.empty()
+                       && (kv.find("burst_size_low") != nullptr ||
+                           kv.find("burst_size_high") != nullptr)))
+    {
+        reply.nok(mplane_status::invalid);
+        return;
+    }
+    tx_drop_config cfg;
+    cfg.burst_low = static_cast<uint32_t>(low);
+    cfg.burst_high = static_cast<uint32_t>(high);
+    cfg.fixed_rate = static_cast<uint32_t>(fixed);
+    cfg.max_rate = static_cast<uint32_t>(max);
+    const mplane_status st = test_->set_tx_drop(cfg);
+    if (st != mplane_status::ok)
+    {
+        reply.nok(st);
+        return;
+    }
+    reply.ok();
+}
+
+void mplane_commands::cmd_test_tx_drop_stat(char* args, mplane_reply& reply)
+{
+    bool clear = false;
+    if (!parse_clear(args, &clear))
+    {
+        reply.nok(mplane_status::invalid);
+        return;
+    }
+    tx_drop_config cfg;
+    tx_drop_stats s;
+    const mplane_status st = test_->tx_drop_stat(clear, &cfg, &s);
+    if (st != mplane_status::ok)
+    {
+        reply.nok(st);
+        return;
+    }
+    reply.print("test_tx_drop_stat burst_size_low=%lu burst_size_high=%lu "
+                "fixed_drop_rate=%lu max_rate=%lu passed=%llu dropped_fixed=%llu "
+                "dropped_rate=%llu bursts=%llu\n",
+                static_cast<unsigned long>(cfg.burst_low),
+                static_cast<unsigned long>(cfg.burst_high),
+                static_cast<unsigned long>(cfg.fixed_rate),
+                static_cast<unsigned long>(cfg.max_rate),
+                static_cast<unsigned long long>(s.passed),
+                static_cast<unsigned long long>(s.dropped_fixed),
+                static_cast<unsigned long long>(s.dropped_rate),
+                static_cast<unsigned long long>(s.bursts));
 }
 
 constexpr uint64_t k_sdio_test_max_paced_us = 3600ull * 1000000ull;

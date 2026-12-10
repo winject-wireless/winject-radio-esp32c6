@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
@@ -310,6 +311,12 @@ bool wifi_tx::enqueue(packet&& pkt)
         pkt.reset();
         return false;
     }
+    if (test_drop())
+    {
+        // Emulated loss: the producer sees a frame that was accepted.
+        pkt.reset();
+        return true;
+    }
     std::optional<packet> item(std::move(pkt));
     if (q.try_push(std::move(item)))
     {
@@ -479,6 +486,41 @@ bool wifi_tx::inject_retry(const uint8_t* frame, size_t len)
             vTaskDelay(1);
         }
     }
+}
+
+void wifi_tx::set_drop(const tx_drop_config& cfg)
+{
+    const uint32_t seed = esp_random();
+    portENTER_CRITICAL(&drop_mux_);
+    dropper_.configure(cfg, seed, esp_timer_get_time());
+    drop_on_.store(cfg.active(), std::memory_order_relaxed);
+    portEXIT_CRITICAL(&drop_mux_);
+    ESP_LOGW(TAG, "test_tx_drop burst %u..%u fixed %u/s max %u/s",
+             static_cast<unsigned>(cfg.burst_low),
+             static_cast<unsigned>(cfg.burst_high),
+             static_cast<unsigned>(cfg.fixed_rate),
+             static_cast<unsigned>(cfg.max_rate));
+}
+
+void wifi_tx::drop_stat(bool clear, tx_drop_config* cfg, tx_drop_stats* stats)
+{
+    portENTER_CRITICAL(&drop_mux_);
+    *cfg = dropper_.config();
+    *stats = dropper_.stats(clear);
+    portEXIT_CRITICAL(&drop_mux_);
+}
+
+bool wifi_tx::test_drop()
+{
+    if (!drop_on_.load(std::memory_order_relaxed))
+    {
+        return false;
+    }
+    // Time is read under the lock so that producers see it in order.
+    portENTER_CRITICAL(&drop_mux_);
+    const bool drop = dropper_.drop(esp_timer_get_time());
+    portEXIT_CRITICAL(&drop_mux_);
+    return drop;
 }
 
 void wifi_tx::run()

@@ -3,6 +3,7 @@
 
 #include "config_types.h"
 #include "frame.h"
+#include "tx_dropper.h"
 
 #include <array>
 #include <optional>
@@ -310,6 +311,22 @@ class mplane_test_backend
 {
 public:
     virtual ~mplane_test_backend() = default;
+
+    // test_tx_drop (tx_dropper.h): replaces the dropper settings; both rates
+    // zero turns it off. Not persisted.
+    virtual mplane_status set_tx_drop(const tx_drop_config& cfg)
+    {
+        (void)cfg;
+        return mplane_status::unsupported;
+    }
+    virtual mplane_status tx_drop_stat(bool clear, tx_drop_config* cfg,
+                                       tx_drop_stats* stats)
+    {
+        (void)clear;
+        (void)cfg;
+        (void)stats;
+        return mplane_status::unsupported;
+    }
 
     // Starts the test in the background (already: one is running), or stops
     // it with count 0.

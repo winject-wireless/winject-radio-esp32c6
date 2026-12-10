@@ -9,6 +9,7 @@ idf_component_register(
         "uart_console.cpp"
         "diag/sdio_bwtest.cpp"
         "diag/test_run.cpp"
+        "diag/tx_dropper.cpp"
         "diag/wifi_tx_test.cpp"
         "endpoint/sdio_endpoint.cpp"
         "mplane/device_backend_esp.cpp"

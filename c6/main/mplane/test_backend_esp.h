@@ -23,6 +23,10 @@ public:
     rx_test_stats wifi_rx_stats(bool clear) override;
     mplane_status wifi_tx(const wifi_tx_request& req) override;
 
+    mplane_status set_tx_drop(const tx_drop_config& cfg) override;
+    mplane_status tx_drop_stat(bool clear, tx_drop_config* cfg,
+                               tx_drop_stats* stats) override;
+
     mplane_status sdio_test(const sdio_test_request& req) override;
     mplane_status sdio_test_stat(sdio_test_result* out) const override;
 

@@ -50,6 +50,27 @@ mplane_status test_backend_esp::wifi_tx(const wifi_tx_request& req)
     return wifi_tx_.run(req);
 }
 
+mplane_status test_backend_esp::set_tx_drop(const tx_drop_config& cfg)
+{
+    if (!radio_.ready())
+    {
+        return mplane_status::no_device;
+    }
+    radio_.tx().set_drop(cfg);
+    return mplane_status::ok;
+}
+
+mplane_status test_backend_esp::tx_drop_stat(bool clear, tx_drop_config* cfg,
+                                             tx_drop_stats* stats)
+{
+    if (!radio_.ready())
+    {
+        return mplane_status::no_device;
+    }
+    radio_.tx().drop_stat(clear, cfg, stats);
+    return mplane_status::ok;
+}
+
 mplane_status test_backend_esp::sdio_test(const sdio_test_request& req)
 {
     return sdio_bwtest::instance().start(req);

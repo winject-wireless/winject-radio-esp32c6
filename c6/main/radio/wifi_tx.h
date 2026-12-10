@@ -3,6 +3,7 @@
 
 #include "config.h"
 #include "packet.h"
+#include "tx_dropper.h"
 #include "tx_power_map.h"
 
 #include <atomic>
@@ -35,12 +36,18 @@ public:
                uint32_t stack_bytes = 6144);
 
     // Any task (EMAC RX, test_wifi_tx). Consumes pkt; on false it was dropped.
+    // A frame taken by test_tx_drop returns true.
     bool enqueue(packet&& pkt);
     // Frames waiting for the inject task.
     uint8_t queue_size() const;
     bool queue_full() const;
     // Frames submitted to the driver whose TX-done has not fired yet.
     uint8_t in_flight() const;
+
+    // test_tx_drop: frames it takes are discarded by enqueue before the TX
+    // queue, and counted only in its own stats.
+    void set_drop(const tx_drop_config& cfg);
+    void drop_stat(bool clear, tx_drop_config* cfg, tx_drop_stats* stats);
 
     uint32_t dropped_invalid_frame() const;
     uint32_t dropped_tx_queue() const;
@@ -63,6 +70,7 @@ private:
     explicit wifi_tx(wifi& radio);
 
     void run();
+    bool test_drop();
     bool inject_retry(const uint8_t* frame, size_t len);
     void wait_for_driver_slot();
     bool release_driver_slot();
@@ -105,6 +113,10 @@ private:
     uint32_t fail_count_ = 0;
     int64_t fail_log_us_ = 0;
     TaskHandle_t task_handle_ = nullptr;
+    // dropper_ is shared by the m-plane and producer tasks under drop_mux_.
+    tx_dropper dropper_;
+    portMUX_TYPE drop_mux_ = portMUX_INITIALIZER_UNLOCKED;
+    std::atomic<bool> drop_on_{false};
 };
 
 #endif  // WINJECT_WIFI_TX_H_
