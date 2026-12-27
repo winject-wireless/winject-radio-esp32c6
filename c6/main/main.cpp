@@ -108,6 +108,18 @@ static bool start_radio(const settings_snapshot& boot)
             ESP_LOGE(TAG, "tx_cal: stored calibration not applied");
         }
     }
+    // Per-board channel access (NVS "txedca").
+    radio_tx_edca edca;
+    if (settings::instance().read_tx_edca(&edca) == settings::read_result::ok)
+    {
+        radio_tx_edca_patch patch;
+        patch.aifsn = edca.aifsn;
+        patch.cwmin = edca.cwmin;
+        if (!radio.set_tx_edca(patch))
+        {
+            ESP_LOGE(TAG, "tx_edca: stored values not applied");
+        }
+    }
     if (!frameBegin())
     {
         ESP_LOGE(TAG, "802.11 frame init failed");

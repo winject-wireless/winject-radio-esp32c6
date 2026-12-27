@@ -299,6 +299,10 @@ const mplane_commands::command mplane_commands::k_commands[] = {
      "[group=<name>] reset=true",
      needs::radio,
      &mplane_commands::cmd_radio_tx_cal},
+    {"radio_tx_edca", "rte",
+     "aifsn=<2-15> cwmin=<3|7|15|...|1023> cca_reg=<0|1> | reset=true  "
+     "(aifsn, cwmin: saved on the board)",
+     needs::radio, &mplane_commands::cmd_radio_tx_edca},
     {"radio_caps_info", "rci", "", needs::radio,
      &mplane_commands::cmd_radio_caps_info},
     {"rx_filter_addr3", "rf3", "addr=<mac|empty>", needs::radio,
@@ -914,6 +918,69 @@ void mplane_commands::cmd_radio_tx_cal(char* args, mplane_reply& reply)
                     c.group, bool_name(c.is_default), pts);
     }
     print_radio("", radio_->radio(), reply);
+}
+
+void mplane_commands::cmd_radio_tx_edca(char* args, mplane_reply& reply)
+{
+    static const char* const k_keys[] = {"aifsn", "cwmin", "cca_reg", "reset", nullptr};
+    mplane_args kv;
+    if (!parse_args(args, k_keys, &kv))
+    {
+        reply.nok(mplane_status::invalid);
+        return;
+    }
+    if (!kv.empty())
+    {
+        unsigned long aifsn = 0;
+        unsigned long cwmin = 0;
+        unsigned long cca_reg = 0;
+        const mplane_args::status as =
+            kv.get_uint("aifsn", k_edca_aifsn_min, k_edca_aifsn_max, &aifsn);
+        const mplane_args::status cs =
+            kv.get_uint("cwmin", k_edca_cwmin_min, k_edca_cwmin_max, &cwmin);
+        const mplane_args::status rs = kv.get_uint("cca_reg", 0, 1, &cca_reg);
+        radio_tx_edca_patch patch;
+        const mplane_args::status zs = kv.get_bool("reset", &patch.reset);
+        const bool any = as == mplane_args::status::ok || cs == mplane_args::status::ok ||
+                         rs == mplane_args::status::ok;
+        if (as == mplane_args::status::invalid || cs == mplane_args::status::invalid ||
+            rs == mplane_args::status::invalid || zs == mplane_args::status::invalid ||
+            patch.reset == any ||  // exactly one of: reset, values
+            (cs == mplane_args::status::ok && (cwmin & (cwmin + 1)) != 0))
+        {
+            reply.nok(mplane_status::invalid);
+            return;
+        }
+        if (as == mplane_args::status::ok)
+        {
+            patch.aifsn = static_cast<uint8_t>(aifsn);
+        }
+        if (cs == mplane_args::status::ok)
+        {
+            patch.cwmin = static_cast<uint16_t>(cwmin);
+        }
+        if (rs == mplane_args::status::ok)
+        {
+            patch.cca_reg = static_cast<uint8_t>(cca_reg);
+        }
+        const mplane_status st = radio_->set_tx_edca(patch);
+        if (st != mplane_status::ok)
+        {
+            reply.nok(st);
+            return;
+        }
+    }
+    radio_tx_edca e;
+    const mplane_status st = radio_->tx_edca(&e);
+    if (st != mplane_status::ok)
+    {
+        reply.nok(st);
+        return;
+    }
+    reply.print("OK radio_tx_edca aifsn=%u cwmin=%u cca_reg=%u cca_reg_now=%u\n",
+                static_cast<unsigned>(e.aifsn), static_cast<unsigned>(e.cwmin),
+                static_cast<unsigned>(e.cca_reg),
+                static_cast<unsigned>(e.cca_reg_now));
 }
 
 void mplane_commands::cmd_radio_tx_info(char* args, mplane_reply& reply)

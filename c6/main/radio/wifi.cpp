@@ -547,6 +547,37 @@ bool wifi::tx_cal(tx_power_map::cal* out) const
     return true;
 }
 
+bool wifi::set_tx_edca(const radio_tx_edca_patch& patch)
+{
+    if (!ready())
+    {
+        return false;
+    }
+    bfc::semaphore::lock guard(lock, k_lock_wait);
+    if (!guard)
+    {
+        ESP_LOGE(TAG, "set_tx_edca: radio lock timeout");
+        return false;
+    }
+    return tx_.set_edca(patch);
+}
+
+bool wifi::tx_edca(radio_tx_edca* out) const
+{
+    if (out == nullptr || !ready())
+    {
+        return false;
+    }
+    bfc::semaphore::lock guard(lock, k_lock_wait);
+    if (!guard)
+    {
+        ESP_LOGE(TAG, "tx_edca: radio lock timeout");
+        return false;
+    }
+    *out = tx_.edca();
+    return true;
+}
+
 bool wifi::config(radio_config* out) const
 {
     if (out == nullptr)

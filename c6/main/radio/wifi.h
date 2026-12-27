@@ -42,6 +42,8 @@ public:
     // boot value from NVS) and at run time (re-applies the power).
     bool set_tx_cal(const tx_power_map::cal& cal);
     bool tx_cal(tx_power_map::cal* out) const;
+    bool set_tx_edca(const radio_tx_edca_patch& patch);
+    bool tx_edca(radio_tx_edca* out) const;
     bool config(radio_config* out) const;
     // Known modulation name that is legal on channel (14 is DSSS/CCK only).
     static bool modulation_supported(const char* name, uint8_t channel);

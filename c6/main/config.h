@@ -92,6 +92,9 @@
 #define WIFI_RADIO_INJECT_NOMEM_MAX_US (50 * 1000)
 // No TX-done progress for this long → reset in_flight (driver may drop silently).
 #define WIFI_TX_STALL_US (100 * 1000)
+// Same, while radio_tx_edca waits longer than the defaults: a busy peer can
+// then hold frames back for hundreds of ms without the driver being stuck.
+#define WIFI_TX_STALL_YIELDING_US (2 * 1000 * 1000)
 #define WIFI_CHANNEL_MIN 1
 #define WIFI_CHANNEL_MAX 14
 #define WIFI_DEFAULT_CHANNEL 1

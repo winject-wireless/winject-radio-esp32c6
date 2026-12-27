@@ -2,6 +2,7 @@
 #define WINJECT_SETTINGS_BLOB_H_
 
 #include "config_types.h"
+#include "mplane_backend.h"
 #include "tx_power_map.h"
 
 #include <stddef.h>
@@ -53,5 +54,15 @@ inline constexpr size_t k_tx_cal_blob_max =
 size_t tx_cal_blob_pack(const tx_power_map::cal& cal, uint8_t* buf, size_t cap);
 // false on a wrong version/length/class count or an invalid curve.
 bool tx_cal_blob_unpack(const uint8_t* buf, size_t len, tx_power_map::cal* out);
+
+// Per-board channel access (NVS key "txedca", not part of the slots):
+// version, aifsn u8, cwmin u16 LE.
+inline constexpr uint8_t k_tx_edca_blob_version = 1;
+inline constexpr size_t k_tx_edca_blob_len = 4;
+
+// Returns the encoded length, or 0 if cap is too small or a value is invalid.
+size_t tx_edca_blob_pack(const radio_tx_edca& edca, uint8_t* buf, size_t cap);
+// Sets out->aifsn / cwmin only; false on a wrong version/length or value.
+bool tx_edca_blob_unpack(const uint8_t* buf, size_t len, radio_tx_edca* out);
 
 #endif  // WINJECT_SETTINGS_BLOB_H_

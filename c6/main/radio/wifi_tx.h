@@ -2,6 +2,7 @@
 #define WINJECT_WIFI_TX_H_
 
 #include "config.h"
+#include "mplane_backend.h"
 #include "packet.h"
 #include "tx_dropper.h"
 #include "tx_power_map.h"
@@ -85,6 +86,8 @@ private:
     bool cca_enabled() const;
     bool set_cca_enabled(bool enabled);
     bool set_tx_power(int8_t dbm);
+    bool set_edca(const radio_tx_edca_patch& patch);
+    radio_tx_edca edca() const;
     // Before the radio is up: stored only. After: re-applies the power.
     bool set_tx_cal(const tx_power_map::cal& cal, bool apply);
 
@@ -95,6 +98,7 @@ private:
     bfc::wait_free_queue<std::optional<packet>, k_queue_max> q;
     bool cca_enabled_ = true;
     bool phy_cca_off = false;
+    radio_tx_edca edca_;
     // Requested, normalized dBm (see tx_power_map.h).
     int8_t tx_power_dbm = WIFI_DEFAULT_TX_POWER_DBM;
     tx_power_map::cal cal_ = tx_power_map::default_cal();
@@ -109,6 +113,7 @@ private:
     std::atomic<uint32_t> nomem_{0};
     std::atomic<uint32_t> slot_waits_{0};
     std::atomic<int64_t> last_progress_us_{0};
+    std::atomic<uint32_t> stall_us_{WIFI_TX_STALL_US};
     uint8_t burst_sent_ = 0;
     uint32_t fail_count_ = 0;
     int64_t fail_log_us_ = 0;

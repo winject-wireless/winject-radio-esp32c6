@@ -67,6 +67,40 @@ struct radio_tx_cal_patch
     radio_tx_cal_curve curve;
 };
 
+// Channel access of injected frames (radio_tx_edca). After the medium goes
+// idle a frame waits SIFS + aifsn slots + a random 0..cwmin slots. Limits: no
+// more aggressive than the 802.11 voice defaults, which are the power-on values.
+constexpr uint8_t k_edca_aifsn_min = 2;
+constexpr uint8_t k_edca_aifsn_max = 15;
+constexpr uint16_t k_edca_cwmin_min = 3;
+constexpr uint16_t k_edca_cwmin_max = 1023;
+
+struct radio_tx_edca
+{
+    uint8_t aifsn = k_edca_aifsn_min;
+    uint16_t cwmin = k_edca_cwmin_min;  // 2^n - 1
+    // Diagnostics: value written to the MAC's CCA override field while cca is
+    // on, and the value read back from the chip.
+    uint8_t cca_reg = 1;
+    uint8_t cca_reg_now = 0;
+};
+
+constexpr bool edca_valid(uint8_t aifsn, uint16_t cwmin)
+{
+    return aifsn >= k_edca_aifsn_min && aifsn <= k_edca_aifsn_max &&
+           cwmin >= k_edca_cwmin_min && cwmin <= k_edca_cwmin_max &&
+           (cwmin & (cwmin + 1u)) == 0;
+}
+
+// reset: everything back to the defaults, other fields ignored.
+struct radio_tx_edca_patch
+{
+    bool reset = false;
+    std::optional<uint8_t> aifsn;
+    std::optional<uint16_t> cwmin;
+    std::optional<uint8_t> cca_reg;
+};
+
 struct rx_test_stats
 {
     uint64_t pkt = 0;
@@ -202,6 +236,20 @@ public:
         return mplane_status::unsupported;
     }
     virtual mplane_status set_tx_cal(const radio_tx_cal_patch& patch)
+    {
+        (void)patch;
+        return mplane_status::unsupported;
+    }
+
+    // Channel access of injected frames. set applies it at once and stores
+    // aifsn / cwmin on the board (cca_reg is runtime only). Radios without
+    // control over it answer unsupported.
+    virtual mplane_status tx_edca(radio_tx_edca* out) const
+    {
+        (void)out;
+        return mplane_status::unsupported;
+    }
+    virtual mplane_status set_tx_edca(const radio_tx_edca_patch& patch)
     {
         (void)patch;
         return mplane_status::unsupported;
