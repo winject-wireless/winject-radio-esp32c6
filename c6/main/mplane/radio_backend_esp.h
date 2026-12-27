@@ -39,6 +39,9 @@ public:
     mplane_status tx_cal(size_t index, radio_tx_cal_curve* out) const override;
     // Unknown group / invalid curve -> invalid; stored in NVS ("txcal").
     mplane_status set_tx_cal(const radio_tx_cal_patch& patch) override;
+    mplane_status tx_edca(radio_tx_edca* out) const override;
+    // aifsn / cwmin stored in NVS ("txedca").
+    mplane_status set_tx_edca(const radio_tx_edca_patch& patch) override;
 
     mac_filter rx_filter_addr3() const override;
     mplane_status set_rx_filter_addr3(const mac_filter& filter) override;

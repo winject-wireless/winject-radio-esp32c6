@@ -425,3 +425,75 @@ bool settings::erase_tx_cal()
     }
     return commit(nvs, k_tx_cal_key);
 }
+
+static const char* k_tx_edca_key = "txedca";
+
+settings::read_result settings::read_tx_edca(radio_tx_edca* out)
+{
+    if (out == nullptr)
+    {
+        return read_result::invalid;
+    }
+    const nvs_session nvs(false);
+    if (!nvs.ok())
+    {
+        return read_result::missing;
+    }
+    uint8_t blob[k_tx_edca_blob_len + 1];
+    size_t len = sizeof(blob);
+    const esp_err_t err = nvs_get_blob(nvs.get(), k_tx_edca_key, blob, &len);
+    if (err == ESP_ERR_NVS_NOT_FOUND)
+    {
+        return read_result::missing;
+    }
+    if (err != ESP_OK && err != ESP_ERR_NVS_INVALID_LENGTH)
+    {
+        ESP_LOGE(TAG, "txedca read failed: %s", esp_err_to_name(err));
+        return read_result::io_error;
+    }
+    if (err != ESP_OK || !tx_edca_blob_unpack(blob, len, out))
+    {
+        ESP_LOGW(TAG, "txedca: invalid blob (%u bytes), using defaults",
+                 static_cast<unsigned>(len));
+        return read_result::invalid;
+    }
+    return read_result::ok;
+}
+
+bool settings::save_tx_edca(const radio_tx_edca& edca)
+{
+    uint8_t blob[k_tx_edca_blob_len];
+    const size_t len = tx_edca_blob_pack(edca, blob, sizeof(blob));
+    if (len == 0)
+    {
+        return false;
+    }
+    const nvs_session nvs(true);
+    if (!nvs.ok())
+    {
+        return false;
+    }
+    const esp_err_t err = nvs_set_blob(nvs.get(), k_tx_edca_key, blob, len);
+    if (err != ESP_OK)
+    {
+        ESP_LOGE(TAG, "txedca save failed: %s", esp_err_to_name(err));
+        return false;
+    }
+    return commit(nvs, k_tx_edca_key);
+}
+
+bool settings::erase_tx_edca()
+{
+    const nvs_session nvs(true);
+    if (!nvs.ok())
+    {
+        return false;
+    }
+    const esp_err_t err = nvs_erase_key(nvs.get(), k_tx_edca_key);
+    if (err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND)
+    {
+        ESP_LOGE(TAG, "txedca erase failed: %s", esp_err_to_name(err));
+        return false;
+    }
+    return commit(nvs, k_tx_edca_key);
+}

@@ -397,6 +397,32 @@ TEST(SettingsBlobTest, V9UnpackRejectsLegacySizedV6)
     EXPECT_FALSE(settings_blob_unpack(buf, sizeof(buf), &out));
 }
 
+TEST(SettingsBlobTest, TxEdca)
+{
+    radio_tx_edca in;
+    in.aifsn = 6;
+    in.cwmin = 1023;
+    uint8_t buf[k_tx_edca_blob_len + 1] = {};
+    ASSERT_EQ(tx_edca_blob_pack(in, buf, sizeof(buf)), k_tx_edca_blob_len);
+    radio_tx_edca out;
+    ASSERT_TRUE(tx_edca_blob_unpack(buf, k_tx_edca_blob_len, &out));
+    EXPECT_EQ(out.aifsn, 6);
+    EXPECT_EQ(out.cwmin, 1023);
+
+    EXPECT_EQ(tx_edca_blob_pack(in, buf, k_tx_edca_blob_len - 1), 0u);
+    EXPECT_FALSE(tx_edca_blob_unpack(buf, k_tx_edca_blob_len + 1, &out));
+    EXPECT_FALSE(tx_edca_blob_unpack(buf, k_tx_edca_blob_len - 1, &out));
+    buf[1] = 1;  // more aggressive than voice
+    EXPECT_FALSE(tx_edca_blob_unpack(buf, k_tx_edca_blob_len, &out));
+    buf[1] = 6;
+    buf[2] = 5;  // cwmin 0x305: not 2^n - 1
+    EXPECT_FALSE(tx_edca_blob_unpack(buf, k_tx_edca_blob_len, &out));
+    buf[0] = 2;
+    EXPECT_FALSE(tx_edca_blob_unpack(buf, k_tx_edca_blob_len, &out));
+    in.cwmin = 4;
+    EXPECT_EQ(tx_edca_blob_pack(in, buf, sizeof(buf)), 0u);
+}
+
 TEST(SettingsBlobTest, TxCalRoundTrip)
 {
     tx_power_map::cal cal = tx_power_map::default_cal();

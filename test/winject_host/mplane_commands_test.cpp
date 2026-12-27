@@ -277,6 +277,27 @@ public:
         return mplane_status::ok;
     }
 
+    mplane_status tx_edca(radio_tx_edca* out) const override
+    {
+        *out = edca_;
+        return mplane_status::ok;
+    }
+
+    mplane_status set_tx_edca(const radio_tx_edca_patch& patch) override
+    {
+        ++set_tx_edca_calls;
+        if (patch.reset)
+        {
+            edca_ = radio_tx_edca{};
+            return mplane_status::ok;
+        }
+        edca_.aifsn = patch.aifsn.value_or(edca_.aifsn);
+        edca_.cwmin = patch.cwmin.value_or(edca_.cwmin);
+        edca_.cca_reg = patch.cca_reg.value_or(edca_.cca_reg);
+        edca_.cca_reg_now = edca_.cca_reg;
+        return mplane_status::ok;
+    }
+
     mac_filter rx_filter_addr3() const override
     {
         return filter_;
@@ -299,6 +320,8 @@ public:
     int16_t temp_c_x10 = 0;
     int set_radio_calls = 0;
     int set_tx_cal_calls = 0;
+    int set_tx_edca_calls = 0;
+    radio_tx_edca edca_;
     radio_tx_cal_patch last_tx_cal;
     std::string last_tx_cal_group;  // patch.group points into the request
     radio_tx_cal_curve cal_[2] = {{"dsss", 2, {{8, -2930}, {88, 1310}}, true},
@@ -824,6 +847,35 @@ TEST_F(MplaneCommandsTest, RadioTxCalRejectsBadRequests)
     // The backend owns group names and curve rules.
     EXPECT_EQ(run("rtc group=bogus points=8:-28,84:15"), "NOK EINVAL\n");
     EXPECT_EQ(radio.set_tx_cal_calls, 1);
+}
+
+TEST_F(MplaneCommandsTest, RadioTxEdca)
+{
+    // Power-on values: 802.11 voice.
+    EXPECT_EQ(run("radio_tx_edca"),
+              "OK radio_tx_edca aifsn=2 cwmin=3 cca_reg=1 cca_reg_now=0\n");
+    EXPECT_EQ(radio.set_tx_edca_calls, 0);
+    // Keys are independent; the others keep their value.
+    EXPECT_EQ(run("rte aifsn=6"),
+              "OK radio_tx_edca aifsn=6 cwmin=3 cca_reg=1 cca_reg_now=1\n");
+    EXPECT_EQ(run("rte cwmin=15 cca_reg=0"),
+              "OK radio_tx_edca aifsn=6 cwmin=15 cca_reg=0 cca_reg_now=0\n");
+    EXPECT_EQ(run("rte aifsn=15 cwmin=1023").substr(0, 3), "OK ");
+    EXPECT_EQ(radio.set_tx_edca_calls, 3);
+
+    // Never more aggressive than voice, and cwmin must be 2^n - 1.
+    for (const char* bad : {"rte aifsn=1", "rte aifsn=16", "rte cwmin=0", "rte cwmin=1",
+                            "rte cwmin=4", "rte cwmin=16", "rte cwmin=2047", "rte cca_reg=2",
+                            "rte cca_reg=3", "rte aifsn=6 cwmin=5", "rte slot=9", "rte aifsn=",
+                            "rte reset=false", "rte reset=true aifsn=6"})
+    {
+        EXPECT_EQ(run(bad), "NOK EINVAL\n") << bad;
+    }
+    EXPECT_EQ(radio.set_tx_edca_calls, 3);
+
+    EXPECT_EQ(run("rte reset=true"),
+              "OK radio_tx_edca aifsn=2 cwmin=3 cca_reg=1 cca_reg_now=0\n");
+    EXPECT_EQ(radio.set_tx_edca_calls, 4);
 }
 
 TEST_F(MplaneCommandsTest, TxDropSetStatAndStop)

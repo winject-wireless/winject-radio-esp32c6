@@ -316,3 +316,36 @@ bool tx_cal_blob_unpack(const uint8_t* buf, size_t len, tx_power_map::cal* out)
     *out = cal;
     return true;
 }
+
+size_t tx_edca_blob_pack(const radio_tx_edca& edca, uint8_t* buf, size_t cap)
+{
+    if (buf == nullptr || cap < k_tx_edca_blob_len || !edca_valid(edca.aifsn, edca.cwmin))
+    {
+        return 0;
+    }
+    blob_writer w(buf);
+    w.u8(k_tx_edca_blob_version);
+    w.u8(edca.aifsn);
+    w.u16(edca.cwmin);
+    return k_tx_edca_blob_len;
+}
+
+bool tx_edca_blob_unpack(const uint8_t* buf, size_t len, radio_tx_edca* out)
+{
+    if (buf == nullptr || out == nullptr)
+    {
+        return false;
+    }
+    blob_reader r(buf, len);
+    uint8_t version = 0;
+    uint8_t aifsn = 0;
+    uint16_t cwmin = 0;
+    if (!r.u8(&version) || version != k_tx_edca_blob_version || !r.u8(&aifsn) ||
+        !r.u16(&cwmin) || !r.done() || !edca_valid(aifsn, cwmin))
+    {
+        return false;
+    }
+    out->aifsn = aifsn;
+    out->cwmin = cwmin;
+    return true;
+}

@@ -62,10 +62,22 @@ extern "C" int ieee80211_raw_frame_sanity_check(int32_t, int32_t, uint32_t,
 extern "C"
 {
     int hal_mac_tx_set_cca(int enable);
+    // libpp: contention parameters of a WMM class (0 = voice, the class the
+    // driver gives every esp_wifi_80211_tx frame). Windows are exponents:
+    // backoff = random & (2^ecw - 1). The driver only changes them on
+    // association, which this radio never does.
+    void ic_set_ac_param(int ac, int aifsn, int ecwmin, int ecwmax, int txop);
     void esp_rom_phy_disable_cca(void) __attribute__((weak));
     void phy_disable_cca(void) __attribute__((weak));
     void phy_enable_cca(void) __attribute__((weak));
 }
+
+// The field hal_mac_tx_set_cca writes (bits 31:30). libpp itself uses 3 to hold
+// TX while it stops a queue and 0 afterwards; what 1 does is not known.
+static constexpr uintptr_t k_mac_cca_reg = 0x600a4c5c;
+static constexpr int k_ac_voice = 0;
+static constexpr int k_voice_ecwmax = 3;
+static constexpr int k_voice_txop = 1504;
 
 wifi_tx::wifi_tx(wifi& radio) : radio(radio) {}
 
@@ -217,7 +229,7 @@ bool wifi_tx::applied_dbm(int8_t* out) const
 
 bool wifi_tx::apply_cca()
 {
-    const int err = hal_mac_tx_set_cca(cca_enabled_ ? 1 : 0);
+    const int err = hal_mac_tx_set_cca(cca_enabled_ ? edca_.cca_reg : 0);
     if (err != 0)
     {
         ESP_LOGE(TAG, "hal_mac_tx_set_cca failed: %d", err);
@@ -380,7 +392,7 @@ void wifi_tx::wait_for_driver_slot()
         const int64_t now = esp_timer_get_time();
         const int64_t last =
             last_progress_us_.load(std::memory_order_relaxed);
-        if (last > 0 && now - last > WIFI_TX_STALL_US)
+        if (last > 0 && now - last > stall_us_.load(std::memory_order_relaxed))
         {
             reset_in_flight();
             break;
@@ -597,6 +609,46 @@ bool wifi_tx::set_cca_enabled(bool enabled)
         return false;
     }
     return true;
+}
+
+bool wifi_tx::set_edca(const radio_tx_edca_patch& patch)
+{
+    if (patch.aifsn || patch.cwmin)
+    {
+        edca_.aifsn = patch.aifsn.value_or(edca_.aifsn);
+        edca_.cwmin = patch.cwmin.value_or(edca_.cwmin);
+        const radio_tx_edca d;
+        stall_us_.store(edca_.aifsn == d.aifsn && edca_.cwmin == d.cwmin
+                            ? WIFI_TX_STALL_US
+                            : WIFI_TX_STALL_YIELDING_US,
+                        std::memory_order_relaxed);
+        const int ecwmin = __builtin_popcount(edca_.cwmin);
+        const int ecwmax = ecwmin > k_voice_ecwmax ? ecwmin : k_voice_ecwmax;
+        // The driver only clamps its current window into the new range, so
+        // min = max first sets it to cwmin when the range moves down.
+        ic_set_ac_param(k_ac_voice, edca_.aifsn, ecwmin, ecwmin, k_voice_txop);
+        ic_set_ac_param(k_ac_voice, edca_.aifsn, ecwmin, ecwmax, k_voice_txop);
+    }
+    if (patch.cca_reg)
+    {
+        edca_.cca_reg = *patch.cca_reg;
+        if (!apply_cca())
+        {
+            return false;
+        }
+    }
+    ESP_LOGI(TAG, "edca aifsn=%u cwmin=%u cca_reg=%u",
+             static_cast<unsigned>(edca_.aifsn), static_cast<unsigned>(edca_.cwmin),
+             static_cast<unsigned>(edca_.cca_reg));
+    return true;
+}
+
+radio_tx_edca wifi_tx::edca() const
+{
+    radio_tx_edca out = edca_;
+    out.cca_reg_now = static_cast<uint8_t>(
+        *reinterpret_cast<volatile const uint32_t*>(k_mac_cca_reg) >> 30);
+    return out;
 }
 
 bool wifi_tx::set_tx_power(int8_t dbm)

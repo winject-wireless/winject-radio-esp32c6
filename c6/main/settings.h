@@ -52,6 +52,12 @@ public:
     // Back to the built-in defaults.
     bool erase_tx_cal();
 
+    // Per-board channel access, aifsn / cwmin (key "txedca", independent of
+    // the slots). missing = never set (defaults apply).
+    read_result read_tx_edca(radio_tx_edca* out);
+    bool save_tx_edca(const radio_tx_edca& edca);
+    bool erase_tx_edca();
+
 private:
     settings();
 

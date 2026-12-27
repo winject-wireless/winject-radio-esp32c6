@@ -291,6 +291,40 @@ mplane_status radio_backend_esp::set_tx_cal(const radio_tx_cal_patch& patch)
     return mplane_status::ok;
 }
 
+mplane_status radio_backend_esp::tx_edca(radio_tx_edca* out) const
+{
+    return radio_.tx_edca(out) ? mplane_status::ok : mplane_status::io_error;
+}
+
+mplane_status radio_backend_esp::set_tx_edca(const radio_tx_edca_patch& patch)
+{
+    radio_tx_edca_patch p = patch;
+    if (patch.reset)
+    {
+        const radio_tx_edca d;
+        p.aifsn = d.aifsn;
+        p.cwmin = d.cwmin;
+        p.cca_reg = d.cca_reg;
+    }
+    radio_tx_edca now;
+    if (!radio_.set_tx_edca(p) || !radio_.tx_edca(&now))
+    {
+        return mplane_status::io_error;
+    }
+    if (p.aifsn || p.cwmin)
+    {
+        const radio_tx_edca d;
+        settings& store = settings::instance();
+        const bool is_default = now.aifsn == d.aifsn && now.cwmin == d.cwmin;
+        if (!(is_default ? store.erase_tx_edca() : store.save_tx_edca(now)))
+        {
+            ESP_LOGW(TAG, "tx_edca applied but not stored");
+            return mplane_status::io_error;
+        }
+    }
+    return mplane_status::ok;
+}
+
 // On-chip sensor (shared with the PHY's own temperature tracking); installed
 // on first use, range -10..80 degC.
 bool radio_backend_esp::temperature_c_x10(int16_t* out) const
